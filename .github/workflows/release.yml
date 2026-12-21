@@ -217,7 +217,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $(cat scripts/linux/apt-build.txt) \
-            imagemagick xvfb xdotool mesa-vulkan-drivers fonts-dejavu-core dbus-x11
+            imagemagick
       - uses: dtolnay/rust-toolchain@1.99.1
       - uses: Swatinem/rust-cache@v2
       - name: Package (tar.gz, deb, AppImage)
@@ -233,21 +233,43 @@ jobs:
           test "$(xxd -s 8 -l 3 -p dist/Assay-*-x86_64.AppImage)" = 414902
           # The deb Depends line is hand-written: show what the binary really links against.
           objdump -p target/release/assay | grep NEEDED
-      - name: Screenshot from the AppImage (xvfb + lavapipe)
-        continue-on-error: true
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: |
-          mkdir -p shots
-          app=$(ls dist/Assay-*-x86_64.AppImage)
-          xvfb-run -a -s "-screen 0 1440x900x24" \
-            scripts/ci/screenshot-linux.sh shots/linux.png "$app" --demo --select 2 --lang en
       - uses: actions/upload-artifact@v4
         with:
           name: dist-linux
           path: dist/Assay-*
           if-no-files-found: error
           retention-days: 14
+
+  # Runs the packages on a newer Ubuntu than they were built on. Must really draw: Mesa's software
+  # Vulkan of 22.04 only gives a black window, 24.04 works.
+  linux-run:
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-linux
+          path: dist
+      - name: Install the deb and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ./dist/Assay-*-amd64.deb \
+            xvfb openbox imagemagick mesa-vulkan-drivers fonts-dejavu-core dbus-x11
+          assay-cli crates/media/tests/fixtures
+      - name: Draw the window (deb, then AppImage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          mkdir -p shots
+          app=$(ls dist/Assay-*-x86_64.AppImage)
+          chmod +x "$app"
+          xvfb-run -a -s "-screen 0 1440x900x24" \
+            scripts/ci/screenshot-linux.sh shots/linux-deb.png /usr/bin/assay --demo --select 2 --lang en
+          xvfb-run -a -s "-screen 0 1440x900x24" \
+            scripts/ci/screenshot-linux.sh shots/linux-appimage.png "$app" --demo --select 2 --lang vi --theme dark
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -258,7 +280,7 @@ jobs:
 
   # Runs on workflow_dispatch too, so a dry run still proves the file set is complete.
   verify:
-    needs: [windows, macos, linux]
+    needs: [windows, macos, linux, linux-run]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4

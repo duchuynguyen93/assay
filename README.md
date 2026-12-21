@@ -22,6 +22,7 @@ The apps are not signed with a paid certificate, so the first start needs one ex
 - **macOS**: open Assay once, then System Settings → Privacy & Security → **Open Anyway**.
 - **Windows**: in the SmartScreen window, **More info → Run anyway**.
 - **Linux AppImage**: `chmod +x Assay-*.AppImage`. A Vulkan driver is needed.
+  Tested on Ubuntu 24.04. On 22.04 without a graphics card (software Vulkan) the window stays black.
 
 Assay asks GitHub for a new version at most once a day (you can turn this off) and updates itself when
 you click **Update**: the Windows installer version, the macOS app and the AppImage. Other packages
