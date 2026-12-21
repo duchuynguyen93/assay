@@ -245,6 +245,8 @@ mod tests {
         );
     }
 
+    // Unix paths ("/home/a") are not absolute on Windows.
+    #[cfg(unix)]
     #[test]
     fn linux_rules() {
         let env = || Some(OsString::from("/home/a/Assay.AppImage"));

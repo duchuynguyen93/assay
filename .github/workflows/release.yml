@@ -227,7 +227,7 @@ jobs:
           set -euo pipefail
           dpkg-deb -I dist/Assay-*-amd64.deb
           dpkg-deb -c dist/Assay-*-amd64.deb
-          tar -tzf dist/Assay-*-linux-x86_64.tar.gz | head -20
+          tar -tzf dist/Assay-*-linux-x86_64.tar.gz
           test -x dist/Assay-*-x86_64.AppImage
           # The updater only installs files with the ELF + AppImage type-2 marker (bytes 8..10 = 41 49 02).
           test "$(xxd -s 8 -l 3 -p dist/Assay-*-x86_64.AppImage)" = 414902

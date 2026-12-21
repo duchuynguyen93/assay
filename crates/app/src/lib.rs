@@ -40,6 +40,20 @@ use assay_ui::theme;
 
 const DEFAULT_SIZE: (f32, f32) = (1280.0, 820.0);
 const MIN_SIZE: (f32, f32) = (960.0, 600.0);
+/// Room kept around the first window: the native title bar and borders come on top of the size we
+/// ask for, and on a low screen the title bar would end up above its top edge.
+const SCREEN_MARGIN: (f32, f32) = (32.0, 80.0);
+
+/// Default window size, smaller when the screen is.
+fn first_size(screen: Option<Size<Pixels>>) -> Size<Pixels> {
+    let want = size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1));
+    screen.map_or(want, |s| {
+        want.min(&size(
+            (s.width - px(SCREEN_MARGIN.0)).max(px(MIN_SIZE.0)),
+            (s.height - px(SCREEN_MARGIN.1)).max(px(MIN_SIZE.1)),
+        ))
+    })
+}
 
 /// Register the bundled font; on failure GPUI falls back to the system font.
 #[expect(
@@ -93,7 +107,8 @@ pub fn run() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1)), cx);
+        let screen = cx.primary_display().map(|d| d.visible_bounds().size);
+        let bounds = Bounds::centered(None, first_size(screen), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
@@ -120,4 +135,23 @@ pub fn run() {
         }
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DEFAULT_SIZE, MIN_SIZE, first_size};
+    use gpui_kit::{px, size};
+
+    #[test]
+    fn first_window_fits_a_low_screen() {
+        let want = size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1));
+        assert_eq!(first_size(None), want);
+        assert_eq!(first_size(Some(size(px(2560.), px(1400.)))), want);
+        // 1366x768 with a 48 px taskbar: title bar and window stay on screen.
+        let low = first_size(Some(size(px(1366.), px(720.))));
+        assert_eq!(low, size(px(DEFAULT_SIZE.0), px(640.)));
+        // Never under the minimum size.
+        let tiny = first_size(Some(size(px(800.), px(500.))));
+        assert_eq!(tiny, size(px(MIN_SIZE.0), px(MIN_SIZE.1)));
+    }
 }
