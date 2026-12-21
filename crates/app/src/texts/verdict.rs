@@ -252,17 +252,17 @@ fn upscaled_sentence(r: &Report) -> String {
 
 /// Grid score from which the confidence reads "very high" and "high".
 const VERY_HIGH_SCORE: f32 = 12.0;
-const HIGH_SCORE: f32 = 6.5;
-/// A Suspect verdict from a grid score in this range (and no cutoff) is a weak trace.
-const WEAK_GRID: std::ops::RangeInclusive<f32> = 4.5..=6.5;
+const HIGH_SCORE: f32 = assay_core::FAKE_SCORE;
 
-/// Suspect that comes from a weak frame grid rather than from a cutoff.
+/// Suspect that comes from a weak frame grid. A shelf at or above `SUSPECT_CUTOFF_HZ` is ordinary
+/// and did not cause the verdict, so it must not be given as the reason.
 pub fn is_weak_grid(r: &Report) -> bool {
     r.verdict == Verdict::Suspect
-        && r.cutoff.is_none()
+        && r.cutoff
+            .is_none_or(|c| c.hz >= assay_core::SUSPECT_CUTOFF_HZ)
         && r.grid
             .as_ref()
-            .is_some_and(|g| WEAK_GRID.contains(&g.score))
+            .is_some_and(|g| g.score >= assay_core::SUSPECT_SCORE)
 }
 
 /// The frame-grid test does not run above this sample rate.
@@ -366,6 +366,27 @@ mod tests {
             real_bits: None,
             spectrum: Vec::new(),
         }
+    }
+
+    #[test]
+    fn weak_grid_is_the_reason_unless_a_low_shelf_is() {
+        let mut r = report(Verdict::Suspect);
+        r.grid = Some(assay_core::GridHit {
+            family: Family::Mp3,
+            score: 5.0,
+            offset: 0,
+            curve: Vec::new(),
+        });
+        assert!(is_weak_grid(&r));
+        let mut shelf = assay_core::Cutoff {
+            hz: 20_900.0,
+            drop_db: 25.0,
+        };
+        r.cutoff = Some(shelf);
+        assert!(is_weak_grid(&r));
+        shelf.hz = 18_000.0;
+        r.cutoff = Some(shelf);
+        assert!(!is_weak_grid(&r));
     }
 
     #[test]
