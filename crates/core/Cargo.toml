@@ -1,0 +1,13 @@
+[package]
+name = "assay-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustfft = "6"
+realfft = "3"

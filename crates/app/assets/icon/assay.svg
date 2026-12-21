@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect x="32" y="32" width="448" height="448" rx="96" fill="#16140F"/>
+  <rect x="72" y="72" width="368" height="368" rx="64" fill="#D8B04A"/>
+  <!-- average spectrum: full level, then a steep shelf -->
+  <path d="M112 400 V176 H152 V200 H192 V184 H232 V216 H272 V200 H312 V336 H400 V400 Z" fill="#16140F"/>
+  <path d="M112 136 H400" stroke="#16140F" stroke-width="8" stroke-dasharray="20 14" stroke-linecap="round"/>
+</svg>

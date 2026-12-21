@@ -1,0 +1,24 @@
+[package]
+name = "assay-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+assay-core = { path = "../core" }
+symphonia = { version = "0.6", default-features = false, features = [
+    "flac", "alac", "isomp4", "wav", "pcm", "aiff", "caf", "mp3", "aac", "ogg", "vorbis", "adpcm",
+] }
+# Monkey's Audio decoder (MIT/Apache-2.0).
+ape-decoder = "0.3"
+# WavPack decoder (MPL-2.0, used as an unmodified dependency).
+wavicle = { version = "0.2", default-features = false, features = ["decode"] }
+
+[dev-dependencies]
+tempfile = "3"
+# Test-only: encodes small .wv fixtures.
+wavicle = { version = "0.2", default-features = false, features = ["decode", "encode"] }

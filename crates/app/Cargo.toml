@@ -1,0 +1,35 @@
+[package]
+name = "assay-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "assay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "assay"
+path = "src/main.rs"
+
+[dependencies]
+assay-core = { path = "../core" }
+assay-media = { path = "../media" }
+assay-ui = { path = "../ui" }
+assay-platform = { path = "../platform" }
+# Pinned gpui-kit =0.9.0 (gpui-pre 0.3.11); 0.9.1 pulls gpui-pre 0.3.12.
+gpui-kit = "=0.9.0"
+# Same major as gpui-pre's `image`; only needed to build `image::Frame` for `RenderImage`.
+image = { version = "0.25", default-features = false }
+dirs = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sys-locale = "0.3"
+parking_lot = "0.12"
+
+[build-dependencies]
+winresource = "0.1"

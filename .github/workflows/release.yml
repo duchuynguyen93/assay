@@ -1,0 +1,317 @@
+# Release: build every installer on three OSes, then publish ONE release with all files at the end,
+# so the in-app updater (GET releases/latest) never sees a half-finished release.
+# Workflow structure copied from duchuynguyen93/timbre (MIT).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Read-only by default; only the publish job gets contents: write.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Version
+        id: version
+        run: |
+          $cargo = Get-Content Cargo.toml -Raw
+          if ($cargo -notmatch '(?m)^version = "([^"]+)"') {
+            Write-Error "version not found in Cargo.toml"
+            exit 1
+          }
+          "ver=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - run: cargo build --release --locked -p assay-app -p assay-cli
+      - name: Installer
+        env:
+          VER: ${{ steps.version.outputs.ver }}
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$env:VER" installer\assay.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke test installer (install, update over a running app, uninstall)
+        env:
+          VER: ${{ steps.version.outputs.ver }}
+        run: |
+          # No --demo here: the update test needs the real "running" mutex.
+          $setup = (Resolve-Path "dist\Assay-$env:VER-setup.exe").Path
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Assay'
+          $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          function Start-Setup([string[]]$extra = @()) {
+            # -PassThru + WaitForExit(ms), not -Wait: -Wait would also wait for the app the installer starts.
+            $p = Start-Process -FilePath $setup -ArgumentList ($silent + $extra) -PassThru
+            $null = $p.Handle  # keep the handle so ExitCode is not empty
+            return $p
+          }
+          # Exact process name 'assay': the setup file is called "Assay-<ver>-setup".
+          function Find-Assay([int[]]$except = @(), [int]$seconds = 20) {
+            $deadline = (Get-Date).AddSeconds($seconds)
+            do {
+              $found = Get-Process -Name assay -ErrorAction SilentlyContinue |
+                Where-Object { $except -notcontains $_.Id } | Select-Object -First 1
+              if ($found) { return $found }
+              Start-Sleep -Milliseconds 500
+            } while ((Get-Date) -lt $deadline)
+            return $null
+          }
+          $menuKeys = @(
+            'HKCU:\Software\Classes\Directory\shell\AssayCheck',
+            'HKCU:\Software\Classes\SystemFileAssociations\.flac\shell\AssayCheck'
+          )
+          try {
+            # 1) First silent install with the right-click task: exit 0, files, registry, app started.
+            $p = Start-Setup @('/TASKS=shellmenu')
+            if (-not $p.WaitForExit(180000)) { throw "first silent install did not finish in 180 s" }
+            if ($p.ExitCode -ne 0) { throw "first silent install exit code $($p.ExitCode)" }
+            if (-not (Test-Path "$installDir\assay.exe")) { throw "assay.exe not installed" }
+            if (-not (Test-Path "$installDir\unins000.exe")) { throw "uninstaller missing" }
+            foreach ($k in $menuKeys) { if (-not (Test-Path $k)) { throw "missing registry key $k" } }
+            $app = Find-Assay -seconds 30
+            if (-not $app) { throw "assay did not start after the first install" }
+            $firstId = $app.Id
+            Write-Host "assay running, pid $firstId"
+
+            # 2) Install over the running app: the installer must WAIT (InitializeSetup), not exit early.
+            $p2 = Start-Setup
+            Start-Sleep -Seconds 3
+            if ($p2.HasExited) { throw "installer exited while Assay was still running (code $($p2.ExitCode))" }
+            Stop-Process -Id $firstId -Force
+            if (-not $p2.WaitForExit(60000)) { throw "installer did not finish within 60 s after Assay exited" }
+            if ($p2.ExitCode -ne 0) { throw "update install exit code $($p2.ExitCode)" }
+
+            # 3) The new version is started again (different process).
+            $again = Find-Assay -except @($firstId) -seconds 20
+            if (-not $again) { throw "assay was not relaunched after the update" }
+            Write-Host "assay relaunched, pid $($again.Id)"
+            Stop-Process -Id $again.Id -Force
+            Start-Sleep -Seconds 2
+
+            # 4) Uninstall leaves nothing behind.
+            $u = Start-Process -FilePath "$installDir\unins000.exe" -ArgumentList $silent -PassThru
+            $null = $u.Handle
+            if (-not $u.WaitForExit(120000)) { throw "uninstall did not finish in 120 s" }
+            if ($u.ExitCode -ne 0) { throw "uninstall exit code $($u.ExitCode)" }
+            $deadline = (Get-Date).AddSeconds(30)
+            while ((Test-Path $installDir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+            if (Test-Path $installDir) { throw "install folder still exists: $(Get-ChildItem $installDir -Name)" }
+            foreach ($k in $menuKeys + @('HKCU:\Software\Classes\SystemFileAssociations\.flac')) {
+              if (Test-Path $k) { throw "registry key left behind: $k" }
+            }
+            $uninst = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{C4910F07-01B1-43AA-BE75-107F40E41F1A}_is1'
+            if (Test-Path $uninst) { throw "uninstall entry left behind" }
+            Write-Host "uninstall clean"
+          }
+          finally {
+            Get-Process -Name assay -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+      - name: Portable zip
+        env:
+          VER: ${{ steps.version.outputs.ver }}
+        run: |
+          $files = @('target\release\assay.exe', 'target\release\assay-cli.exe', 'LICENSE', 'THIRD-PARTY.md')
+          if (Test-Path README.md) { $files += 'README.md' }
+          Compress-Archive -Path $files -DestinationPath "dist\Assay-$env:VER-windows-portable.zip" -Force
+      - name: Screenshot (demo data)
+        continue-on-error: true
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $p = Start-Process -FilePath target\release\assay.exe -ArgumentList '--demo', '--select', '2', '--lang', 'en' -PassThru
+          Start-Sleep -Seconds 12
+          $b = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $bmp.Save("$PWD\shots\windows.png")
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/Assay-*
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-windows
+          path: shots/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Package (universal app, dmg, zip)
+        run: scripts/package-macos.sh
+      - name: Check the packages
+        run: |
+          set -euo pipefail
+          lipo -archs dist/Assay.app/Contents/MacOS/assay
+          codesign --verify --deep --strict dist/Assay.app
+          plutil -lint dist/Assay.app/Contents/Info.plist
+          mnt=$(mktemp -d)
+          hdiutil attach dist/Assay-*-macos.dmg -mountpoint "$mnt" -nobrowse -readonly -quiet
+          ls -la "$mnt"
+          test -L "$mnt/Applications"
+          codesign --verify --deep --strict "$mnt/Assay.app"
+          hdiutil detach "$mnt" -quiet
+          out=$(mktemp -d)
+          ditto -x -k dist/Assay-*-macos.zip "$out"
+          codesign --verify --deep --strict "$out/Assay.app"
+      - name: Screenshot (demo data)
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          dist/Assay.app/Contents/MacOS/assay --demo --select 2 --lang en &
+          pid=$!
+          sleep 12
+          screencapture -x shots/macos.png
+          kill "$pid" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: |
+            dist/Assay-*-macos.dmg
+            dist/Assay-*-macos.zip
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-macos
+          path: shots/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  linux:
+    # 22.04: older glibc, so the binaries run on more distributions.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Linux libraries and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $(cat scripts/linux/apt-build.txt) \
+            imagemagick xvfb xdotool mesa-vulkan-drivers fonts-dejavu-core dbus-x11
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Package (tar.gz, deb, AppImage)
+        run: scripts/package-linux.sh
+      - name: Check the packages
+        run: |
+          set -euo pipefail
+          dpkg-deb -I dist/Assay-*-amd64.deb
+          dpkg-deb -c dist/Assay-*-amd64.deb
+          tar -tzf dist/Assay-*-linux-x86_64.tar.gz | head -20
+          test -x dist/Assay-*-x86_64.AppImage
+          # The updater only installs files with the ELF + AppImage type-2 marker (bytes 8..10 = 41 49 02).
+          test "$(xxd -s 8 -l 3 -p dist/Assay-*-x86_64.AppImage)" = 414902
+          # The deb Depends line is hand-written: show what the binary really links against.
+          objdump -p target/release/assay | grep NEEDED
+      - name: Screenshot from the AppImage (xvfb + lavapipe)
+        continue-on-error: true
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          mkdir -p shots
+          app=$(ls dist/Assay-*-x86_64.AppImage)
+          xvfb-run -a -s "-screen 0 1440x900x24" \
+            scripts/ci/screenshot-linux.sh shots/linux.png "$app" --demo --select 2 --lang en
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/Assay-*
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-linux
+          path: shots/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Runs on workflow_dispatch too, so a dry run still proves the file set is complete.
+  verify:
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Tag matches Cargo version, and exactly the expected files exist
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ -n "$ver" ] || { echo "version not found in Cargo.toml" >&2; exit 1; }
+          if [ "$REF_TYPE" = tag ] && [ "$TAG" != "v$ver" ]; then
+            echo "tag $TAG does not match Cargo.toml version $ver" >&2
+            exit 1
+          fi
+          printf '%s\n' \
+            "Assay-$ver-setup.exe" \
+            "Assay-$ver-windows-portable.zip" \
+            "Assay-$ver-macos.dmg" \
+            "Assay-$ver-macos.zip" \
+            "Assay-$ver-x86_64.AppImage" \
+            "Assay-$ver-linux-x86_64.tar.gz" \
+            "Assay-$ver-amd64.deb" | sort > expected.txt
+          (cd dist && ls -1 | sort) > actual.txt
+          diff expected.txt actual.txt
+          ls -l dist
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Create the release with all files, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Draft first: it only becomes visible to `releases/latest` once every file is attached.
+          gh release create "$TAG" dist/* --draft --verify-tag --title "Assay ${TAG#v}" --generate-notes
+          gh release edit "$TAG" --draft=false

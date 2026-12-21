@@ -1,0 +1,13 @@
+/target
+/dist
+*.log
+.DS_Store
+
+# Music never goes into the repo. Synthetic fixtures are re-included.
+*.flac
+*.wav
+*.m4a
+*.mp3
+*.ape
+*.wv
+!/crates/media/tests/fixtures/*

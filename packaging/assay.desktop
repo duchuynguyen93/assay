@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Assay
+Comment=Check whether lossless audio is really lossless
+Comment[vi]=Kiểm tra nhạc lossless là thật hay giả
+Exec=assay %F
+Icon=assay
+Terminal=false
+Categories=AudioVideo;Audio;
+MimeType=audio/flac;audio/x-flac;audio/x-wav;audio/wav;audio/x-aiff;audio/mp4;audio/x-ape;audio/x-wavpack;inode/directory;
