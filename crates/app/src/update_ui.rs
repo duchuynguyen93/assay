@@ -53,6 +53,8 @@ pub struct UpdateUi {
     /// Result line of a manual check, shown in the menu.
     pub status: Option<String>,
     pub menu_open: bool,
+    /// The user asked while the automatic check was already running: show how that one goes.
+    pub asked: bool,
     pub licences_open: bool,
     pub polling: bool,
     /// Banner states are faked (no job polling, no network).
@@ -134,20 +136,25 @@ impl Assay {
     /// Ask GitHub for the latest release on a worker thread. `manual` shows the outcome in the menu;
     /// the automatic check stays silent when it fails.
     pub fn check_for_update(&mut self, manual: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.up.demo || self.demo || self.up.checking {
+        if self.up.demo || self.demo {
+            return;
+        }
+        if manual {
+            self.up.asked = true;
+            self.up.status = Some(texts::t().menu_checking.to_owned());
+        }
+        if self.up.checking {
+            cx.notify();
             return;
         }
         self.up.checking = true;
-        if manual {
-            self.up.status = Some(texts::t().menu_checking.to_owned());
-        }
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async { update::check_latest(env!("CARGO_PKG_VERSION")) })
                 .await;
-            this.update_in(cx, |this, _, cx| this.on_check_result(result, manual, cx))
+            this.update_in(cx, |this, _, cx| this.on_check_result(result, cx))
                 .ok();
         })
         .detach();
@@ -156,18 +163,21 @@ impl Assay {
     fn on_check_result(
         &mut self,
         result: Result<Option<Release>, UpdateError>,
-        manual: bool,
         cx: &mut Context<Self>,
     ) {
         self.up.checking = false;
+        // An automatic check says nothing and leaves an earlier answer alone.
+        let asked = std::mem::take(&mut self.up.asked);
         match result {
             Ok(found) => {
                 self.settings.last_update_check = now_secs();
                 self.save_settings();
-                self.up.status = manual.then(|| match &found {
-                    Some(r) => texts::up_available(&r.version),
-                    None => texts::t().menu_up_to_date.to_owned(),
-                });
+                if asked {
+                    self.up.status = Some(match &found {
+                        Some(r) => texts::up_available(&r.version),
+                        None => texts::t().menu_up_to_date.to_owned(),
+                    });
+                }
                 if let Some(rel) = found {
                     // A new check brings the banner back for a version put off earlier.
                     self.up.dismissed = None;
@@ -175,7 +185,9 @@ impl Assay {
                 }
             }
             Err(e) => {
-                self.up.status = manual.then(|| texts::check_failed(&e.to_string()));
+                if asked {
+                    self.up.status = Some(texts::check_failed(&e.to_string()));
+                }
             }
         }
         cx.notify();
