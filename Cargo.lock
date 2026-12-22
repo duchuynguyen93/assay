@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "assay-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "assay-core",
  "assay-media",
@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "assay-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "assay-core",
  "assay-media",
@@ -314,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "assay-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "realfft",
  "rustfft",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "assay-media"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ape-decoder",
  "assay-core",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "assay-platform"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dirs 6.0.0",
  "log",
@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "assay-store"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "assay-core",
  "assay-media",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "assay-ui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "gpui-kit",
 ]
