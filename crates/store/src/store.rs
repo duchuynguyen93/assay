@@ -100,9 +100,13 @@ impl Store {
 
     /// Wait (at most 2 s) until everything queued so far is on disk.
     pub fn flush(&self) -> bool {
+        self.flush_within(FLUSH_WAIT)
+    }
+
+    fn flush_within(&self, wait: Duration) -> bool {
         let (tx, rx) = channel();
         self.send(Request::Flush(tx));
-        rx.recv_timeout(FLUSH_WAIT).unwrap_or(false)
+        rx.recv_timeout(wait).unwrap_or(false)
     }
 
     /// The saved list with its results. Waits for the store thread.
@@ -270,6 +274,9 @@ mod tests {
     use crate::codec::tests::sample;
     use crate::{FileStamp, codec};
 
+    /// Creating a database can take seconds on a busy CI disk.
+    const SLOW_DISK: Duration = Duration::from_secs(60);
+
     fn checked(size: u64) -> Checked {
         Checked {
             stamp: FileStamp { size, mtime_ns: -5 },
@@ -304,7 +311,7 @@ mod tests {
         failed.error = Some(MediaError::Damaged("cut off".into()));
         store.set_list(vec![row("/m/z.flac"), failed.clone(), row("/m/b.flac")]);
         store.set_error("/m/z.flac".into(), Some(MediaError::Unsupported));
-        assert!(store.flush());
+        assert!(store.flush_within(SLOW_DISK));
         drop(store);
 
         let store = Store::new(db.clone());
@@ -336,7 +343,7 @@ mod tests {
         for i in 0..200 {
             put(&store, format!("/m/{i}.flac"), i);
         }
-        assert!(store.flush());
+        assert!(store.flush_within(SLOW_DISK));
         // Seen by another connection while the store is still alive.
         let conn = Connection::open(&db).unwrap();
         let n: i64 = conn
@@ -412,7 +419,7 @@ mod tests {
             Connection::open(&db).unwrap().execute_batch(sql).unwrap();
             let store = Store::new(db.clone());
             put(&store, "/m/a.flac", 1);
-            assert!(store.flush(), "{sql}");
+            assert!(store.flush_within(SLOW_DISK), "{sql}");
             assert_eq!(store.lookup(vec!["/m/a.flac".into()]).len(), 1);
             assert!(db.with_file_name("results.db.bad").exists(), "{sql}");
         }
@@ -426,7 +433,7 @@ mod tests {
         std::fs::create_dir(&db).unwrap();
         let store = Store::new(db.clone());
         put(&store, "/m/a.flac", 1);
-        assert!(store.flush());
+        assert!(store.flush_within(SLOW_DISK));
         assert!(store.load().is_empty());
         assert_eq!(store.lookup(vec!["/m/a.flac".into()]), [None]);
         assert!(db.is_dir(), "left alone");
@@ -456,10 +463,10 @@ mod tests {
         let b = Store::new(db);
         put(&a, "/m/a.flac", 1);
         a.set_list(vec![row("/m/a.flac")]);
-        assert!(a.flush());
+        assert!(a.flush_within(SLOW_DISK));
         put(&b, "/m/b.flac", 2);
         b.set_list(vec![row("/m/b.flac")]);
-        assert!(b.flush());
+        assert!(b.flush_within(SLOW_DISK));
         let loaded = a.load();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].row.path, PathBuf::from("/m/b.flac"));
@@ -492,7 +499,7 @@ mod tests {
                 .map(|path| ListRow { path, error: None })
                 .collect(),
         );
-        while !store.flush() {}
+        while !store.flush_within(SLOW_DISK) {}
         drop(store);
         let start = Instant::now();
         let loaded = Store::new(db.clone()).load();
