@@ -76,6 +76,7 @@ impl Assay {
     fn pump(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let msgs = self.scanner.drain();
         if !msgs.is_empty() {
+            let before = self.selected;
             let depth = self.depth();
             let mut changed = false;
             for m in msgs {
@@ -99,6 +100,7 @@ impl Assay {
                 }
                 cx.notify();
             }
+            self.drop_replaced(before, window, cx);
         }
         let keep = self.scanner.pending();
         if !keep {
@@ -106,6 +108,88 @@ impl Assay {
             cx.notify();
         }
         keep
+    }
+
+    /// Files that changed under their rows: their spectrograms are out of date.
+    fn drop_replaced(
+        &mut self,
+        before: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut redraw = false;
+        for path in std::mem::take(&mut self.scanner.replaced) {
+            if let Some(img) = self.spec.cache.remove(&path) {
+                cx.drop_image(Arc::clone(&img.image), Some(window));
+            }
+            redraw |= before.and_then(|i| self.list.path(i)) == Some(path.as_path());
+        }
+        if redraw {
+            self.request_spec(window, cx);
+        }
+    }
+
+    /// Scan again the rows marked "changed".
+    pub fn check_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let depth = self.depth();
+        self.notice = None;
+        self.scanner.check_again(&mut self.list, depth);
+        self.list.rebuild();
+        self.drop_replaced(self.selected, window, cx);
+        self.ensure_pump(window, cx);
+        cx.notify();
+    }
+
+    /// Take the selected row out of the list and select its neighbour. The file stays.
+    pub fn remove_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(idx) = self.selected else {
+            return false;
+        };
+        // A row the filter hides is not removed by a key press.
+        let Some(pos) = self.list.pos_of(idx) else {
+            return false;
+        };
+        self.scanner.remove(idx, &mut self.list);
+        self.list.rebuild();
+        self.selected = None;
+        let next = pos.min(self.list.view_len().saturating_sub(1));
+        match self.list.at(next) {
+            Some(n) => self.select(n, window, cx),
+            None => self.request_spec(window, cx),
+        }
+        cx.notify();
+        true
+    }
+
+    /// The "Remember scan results" setting. Off deletes what was kept and stops writing.
+    pub fn toggle_remember(&mut self, cx: &mut Context<Self>) {
+        self.settings.remember = !self.settings.remember;
+        self.forget_confirm = false;
+        if self.settings.remember {
+            self.scanner.memory.clone_from(&self.store);
+            if let Some(memory) = &self.store {
+                memory.set_list(self.list.saved_rows());
+                for (path, checked, report, marked) in self.list.results() {
+                    memory.put(path, checked, report, marked);
+                }
+            }
+        } else {
+            self.scanner.memory = None;
+            if let Some(memory) = &self.store {
+                memory.forget_all();
+            }
+        }
+        self.save_settings();
+        cx.notify();
+    }
+
+    /// Delete the remembered results; the visible list stays.
+    pub fn forget_results(&mut self, cx: &mut Context<Self>) {
+        if let Some(memory) = &self.store {
+            memory.forget_results();
+        }
+        self.forget_confirm = false;
+        cx.notify();
     }
 
     pub fn stop_scan(&mut self, cx: &mut Context<Self>) {
@@ -143,6 +227,10 @@ impl Assay {
     pub fn clear_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scanner.reset();
         self.list.clear();
+        // The remembered results stay; only the list is emptied.
+        if let Some(memory) = &self.scanner.memory {
+            memory.set_list(Vec::new());
+        }
         self.selected = None;
         self.notice = None;
         self.spec
@@ -180,6 +268,7 @@ impl Assay {
     pub fn set_lang(&mut self, lang: LangPref, cx: &mut Context<Self>) {
         self.settings.language = lang;
         texts::set_lang(texts::resolve(lang));
+        crate::menus::set_menu_bar(cx);
         self.save_settings();
         cx.notify();
     }

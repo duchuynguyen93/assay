@@ -131,6 +131,11 @@ strings! {
     state_scanning: "Đang quét…", "Scanning…";
     state_stopped: "Chưa quét (đã dừng)", "Not scanned (stopped)";
     state_error: "Không đọc được", "Cannot read";
+    state_missing: "Không tìm thấy file", "File not found";
+    state_changed: "Đã đổi, nên kiểm lại", "Changed, check again";
+    check_again_tip: "Quét lại những file đã đổi từ lần kiểm trước", "Scan again the files that changed since they were checked";
+    remove_row: "Bỏ khỏi danh sách", "Remove from list";
+    remove_row_tip: "Chỉ bỏ dòng này khỏi danh sách, file vẫn còn nguyên (phím Delete)", "Only removes this row from the list; the file is not touched (Delete key)";
     reason_weak_grid: "Dấu khung yếu", "Weak frame-grid trace";
     reason_clean: "Không thấy dấu vết lossy", "No trace of lossy coding";
     reason_lossy: "File vốn là lossy", "The file is lossy by nature";
@@ -171,6 +176,18 @@ strings! {
     ev_bits_unknown: "Định dạng không khai báo độ sâu bit.", "The format does not state a bit depth.";
     ev_rate_ok: "Nội dung trải đến sát tần số Nyquist.", "The content reaches up to the Nyquist limit.";
     menu_tip: "Cài đặt và thông tin", "Settings and about";
+    bar_file: "Tệp", "File";
+    bar_edit: "Sửa", "Edit";
+    bar_window: "Cửa sổ", "Window";
+    bar_check: "Kiểm tra bản mới…", "Check for updates…";
+    bar_quit: "Thoát Assay", "Quit Assay";
+    bar_export: "Xuất CSV…", "Export CSV…";
+    bar_cut: "Cắt", "Cut";
+    bar_copy: "Chép", "Copy";
+    bar_paste: "Dán", "Paste";
+    bar_select_all: "Chọn tất cả", "Select all";
+    bar_minimise: "Thu nhỏ", "Minimise";
+    bar_close: "Đóng cửa sổ", "Close window";
     menu_language: "Ngôn ngữ", "Language";
     menu_theme: "Giao diện", "Theme";
     theme_auto_short: "Tự động", "Auto";
@@ -180,6 +197,11 @@ strings! {
     menu_checking: "Đang kiểm tra…", "Checking…";
     menu_up_to_date: "Đang dùng bản mới nhất", "You have the latest version";
     menu_auto: "Tự kiểm tra bản mới", "Check for updates automatically";
+    menu_remember: "Nhớ kết quả quét", "Remember scan results";
+    menu_remember_tip: "Giữ danh sách và kết quả cho lần mở sau. Tắt đi thì xoá những gì đã lưu.", "Keeps the list and the results for next time. Turning it off deletes what was saved.";
+    menu_forget: "Quên mọi kết quả đã nhớ", "Forget all remembered results";
+    forget_confirm: "Xoá mọi kết quả đã lưu trên máy? Danh sách đang hiện vẫn giữ nguyên.", "Delete every saved result on this computer? The list shown now stays.";
+    forget_yes: "Xoá kết quả", "Delete results";
     menu_project: "Trang dự án trên GitHub", "Project page on GitHub";
     menu_licences: "Giấy phép mã nguồn mở", "Open source licences";
     up_update: "Cập nhật", "Update";
@@ -192,6 +214,7 @@ strings! {
     up_ready: "Đã tải xong. Khởi động lại để cập nhật?", "Download finished. Restart to update?";
     up_ready_lose_list: "Danh sách hiện tại sẽ mất, xuất CSV trước nếu cần.", "The current list will be lost; export a CSV first if you need it.";
     up_ready_stops_scan: "Đang quét dở, việc quét sẽ dừng lại.", "A scan is running and will be stopped.";
+    up_ready_stops_scan_kept: "Đang quét dở, việc quét sẽ dừng lại; mở lại rồi bấm “Quét tiếp” để quét nốt.", "A scan is running and will be stopped; after the restart, “Continue scan” finishes it.";
     up_still_works: "Bản hiện tại vẫn dùng bình thường.", "The current version still works.";
     ev_grid_hint: "Bộ mã hoá lossy cắt âm thanh thành khung ở các vị trí cố định. Một đỉnh nhô hẳn lên nghĩa là file từng đi qua bộ mã hoá đó.", "A lossy encoder cuts audio into frames at fixed positions. A clear spike means the file once went through such an encoder.";
 }

@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use assay_store::Store;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -33,6 +34,11 @@ pub struct DividerDrag {
 
 pub struct Assay {
     pub settings: Settings,
+    settings_path: std::path::PathBuf,
+    /// The results database; `None` in `--demo`. Used only while remembering is on.
+    pub store: Option<Store>,
+    /// "Forget all results" was pressed once and waits for the confirmation.
+    pub forget_confirm: bool,
     pub list: List,
     pub scanner: Scanner,
     pub selected: Option<usize>,
@@ -73,6 +79,7 @@ impl Assay {
     pub fn new(
         args: &Args,
         settings: Settings,
+        store: Option<Store>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -92,8 +99,16 @@ impl Assay {
                 this.apply_theme(window, cx);
             }
         }));
+        subs.push(cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() && this.scanner.recheck_missing(&this.list) {
+                this.ensure_pump(window, cx);
+            }
+        }));
         let mut this = Self {
             settings,
+            settings_path: settings::settings_path(args.data_dir.as_deref()),
+            store,
+            forget_confirm: false,
             list: List::default(),
             scanner: Scanner::default(),
             selected: None,
@@ -118,6 +133,11 @@ impl Assay {
             demo::fill(&mut this.list);
             this.list.rebuild();
         } else {
+            if this.settings.remember {
+                this.scanner.memory.clone_from(&this.store);
+                this.scanner.load_saved();
+                this.ensure_pump(window, cx);
+            }
             let paths = args.paths.clone();
             this.add_paths(paths, window, cx);
         }
@@ -147,7 +167,7 @@ impl Assay {
 
     /// Write the settings; losing them is not worth interrupting the user.
     pub fn save_settings(&self) {
-        if let Err(e) = self.settings.save(&settings::settings_path()) {
+        if let Err(e) = self.settings.save(&self.settings_path) {
             #[expect(
                 clippy::print_stderr,
                 reason = "no logger; a lost preference is only worth a stderr line"

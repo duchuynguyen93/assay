@@ -18,9 +18,14 @@ impl Assay {
         let t = texts::t();
         let banner = self.banner();
         let busy_note = || {
+            let kept = self.scanner.memory.is_some();
             if self.scanner.busy() {
-                Some(t.up_ready_stops_scan)
-            } else if self.list.has_results() {
+                Some(if kept {
+                    t.up_ready_stops_scan_kept
+                } else {
+                    t.up_ready_stops_scan
+                })
+            } else if !kept && self.list.has_results() {
                 Some(t.up_ready_lose_list)
             } else {
                 None
@@ -296,6 +301,54 @@ impl Assay {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_auto_update(cx))),
             )
             .child(
+                Button::new("menu-remember", t.menu_remember)
+                    .kind(ButtonKind::Ghost)
+                    .icon(if self.settings.remember {
+                        "circle-check"
+                    } else {
+                        "square"
+                    })
+                    .tooltip(t.menu_remember_tip)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_remember(cx))),
+            )
+            .child(
+                Button::new("menu-forget", t.menu_forget)
+                    .kind(ButtonKind::Ghost)
+                    .icon("trash-2")
+                    .disabled(self.store.is_none())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.forget_confirm = !this.forget_confirm;
+                        cx.notify();
+                    })),
+            )
+            .when(self.forget_confirm, |d| {
+                d.child(div().text_role(Role::Caption).child(t.forget_confirm))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .justify_end()
+                            .gap(theme::S8)
+                            .child(self.bn_button(
+                                "forget-no",
+                                t.up_cancel,
+                                ButtonKind::Ghost,
+                                cx,
+                                |this, _, cx| {
+                                    this.forget_confirm = false;
+                                    cx.notify();
+                                },
+                            ))
+                            .child(self.bn_button(
+                                "forget-yes",
+                                t.forget_yes,
+                                ButtonKind::Secondary,
+                                cx,
+                                |this, _, cx| this.forget_results(cx),
+                            )),
+                    )
+            })
+            .child(
                 Button::new("menu-project", t.menu_project)
                     .kind(ButtonKind::Ghost)
                     .icon("external-link")
@@ -332,6 +385,7 @@ impl Assay {
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
                         this.up.menu_open = false;
+                        this.forget_confirm = false;
                         cx.notify();
                     }),
                 )

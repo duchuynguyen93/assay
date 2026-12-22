@@ -5,7 +5,7 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::model::{Entry, EntryState, Sort};
+use crate::model::{Entry, EntryState, Freshness, Sort};
 use crate::state::Assay;
 use crate::texts;
 use assay_ui::theme::{self, Role, StyledExt, Tone};
@@ -19,9 +19,18 @@ struct RowLook {
     detail: String,
 }
 
+/// What to say when the file is not as the row shows it.
+pub fn freshness_note(f: Freshness) -> Option<&'static str> {
+    match f {
+        Freshness::Current => None,
+        Freshness::Changed => Some(texts::t().state_changed),
+        Freshness::Missing => Some(texts::t().state_missing),
+    }
+}
+
 fn look(e: &Entry) -> RowLook {
     let t = texts::t();
-    match &e.state {
+    let mut look = match &e.state {
         EntryState::Done(r) => RowLook {
             glyph: texts::glyph(r.verdict),
             tone: texts::tone(r.verdict),
@@ -52,7 +61,12 @@ fn look(e: &Entry) -> RowLook {
             word: t.state_stopped.to_owned(),
             detail: e.dir.clone(),
         },
+    };
+    if let Some(note) = freshness_note(e.freshness) {
+        // In front, so that a narrow list cuts the rest and not this.
+        look.detail = texts::noted(note, &look.detail);
     }
+    look
 }
 
 impl Assay {

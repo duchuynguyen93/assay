@@ -213,6 +213,9 @@ impl Assay {
                         match state {
                             UpdateState::Launched => {
                                 this.save_settings();
+                                if let Some(s) = &this.store {
+                                    s.flush();
+                                }
                                 cx.quit();
                                 false
                             }

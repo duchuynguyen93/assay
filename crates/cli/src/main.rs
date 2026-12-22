@@ -101,7 +101,7 @@ fn check(args: Args) -> ExitCode {
     while let Ok(ev) = rx.recv() {
         match ev {
             ScanEvent::Started(_) => {}
-            ScanEvent::Done(i, res) => {
+            ScanEvent::Done(i, _, res) => {
                 done += 1;
                 println!("[{done}/{total}] {}", line(&files[i], &res));
                 results[i] = Some(res);

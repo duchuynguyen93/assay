@@ -147,6 +147,7 @@ impl Assay {
                     SpecStatus::Loading => t_loading(),
                     SpecStatus::Failed(e) => e.clone(),
                     SpecStatus::Waiting => texts::t().spec_waiting.to_owned(),
+                    SpecStatus::Missing => texts::t().state_missing.to_owned(),
                     _ => texts::t().spec_unavailable.to_owned(),
                 };
                 area = area.child(

@@ -1,6 +1,8 @@
-//! Keyboard: up/down/home/end/page move the selection, secondary-O adds a folder, secondary-F
-//! focuses the name filter, Escape clears it. Handled on the root with the key-down event so they
-//! work wherever focus is inside the window.
+//! Keyboard: up/down/home/end/page move the selection, secondary-F
+//! focuses the name filter, Escape clears it, Delete/Backspace take the selected row out of the
+//! list. Handled on the root with the key-down event so they
+//! work wherever focus is inside the window. Shortcuts that are also
+//! menu items (secondary-O, secondary-Q) are bound in `menus.rs`.
 
 use gpui_kit::*;
 
@@ -16,10 +18,6 @@ impl Assay {
         let key = k.key.as_str();
         let handled = if k.modifiers.secondary(cx) {
             match key {
-                "o" => {
-                    self.prompt_add(true, window, cx);
-                    true
-                }
                 "f" => {
                     let handle = self.filter_input.read(cx).focus_handle(cx);
                     window.focus(&handle, cx);
@@ -36,6 +34,10 @@ impl Assay {
                 "home" => self.step(Step::Home, window, cx),
                 "end" => self.step(Step::End, window, cx),
                 "escape" => self.clear_name_filter(window, cx),
+                // Only with the list focused: in the name filter these edit the text.
+                "delete" | "backspace" if self.focus.is_focused(window) => {
+                    self.remove_selected(window, cx)
+                }
                 _ => false,
             }
         } else {

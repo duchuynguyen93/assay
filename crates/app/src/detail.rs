@@ -5,11 +5,12 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::list::freshness_note;
 use crate::model::{Entry, EntryState};
 use crate::state::Assay;
 use crate::texts;
 use assay_ui::theme::{self, Role, StyledExt, Tone};
-use assay_ui::{Button, Chip, VerdictBadge};
+use assay_ui::{Button, ButtonKind, Chip, VerdictBadge};
 
 /// Share of the pane height the spectrogram card takes.
 const PLOT_SHARE: f32 = 0.58;
@@ -132,8 +133,13 @@ impl Assay {
         div()
             .flex()
             .flex_row()
+            .flex_wrap()
+            .justify_end()
             .items_center()
             .gap(theme::S8)
+            .when_some(freshness_note(entry.freshness), |d, note| {
+                d.child(Chip::new(Tone::Suspect, note))
+            })
             .when(entry.deep, |d| d.child(Chip::new(Tone::Clean, t.deep_done)))
             .child(
                 Button::new("reveal", t.show_in_manager)
@@ -148,6 +154,16 @@ impl Assay {
                     .disabled(busy)
                     .tooltip(t.check_deep_tip)
                     .on_click(cx.listener(|this, _, window, cx| this.check_deep(cx, window))),
+            )
+            .child(
+                Button::new("remove", t.remove_row)
+                    .kind(ButtonKind::Ghost)
+                    .icon("x")
+                    .height(theme::H26)
+                    .tooltip(t.remove_row_tip)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.remove_selected(window, cx);
+                    })),
             )
     }
 }

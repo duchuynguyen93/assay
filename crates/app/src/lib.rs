@@ -12,6 +12,7 @@ mod evidence;
 mod export;
 mod keys;
 mod list;
+mod menus;
 mod model;
 mod open_bridge;
 mod plot;
@@ -78,7 +79,11 @@ fn load_fonts(cx: &mut App) {
 )]
 pub fn run() {
     let args = args::parse(std::env::args().skip(1));
-    let mut saved = settings::Settings::load(&settings::settings_path());
+    let data_dir = args.data_dir.as_deref();
+    let mut saved = settings::Settings::load(&settings::settings_path(data_dir));
+    let store = settings::results_path(data_dir)
+        .filter(|_| !args.demo)
+        .map(assay_store::Store::new);
     if let Some(t) = args.theme {
         saved.theme = t;
     }
@@ -100,11 +105,22 @@ pub fn run() {
         gpui_kit::init(cx);
         open_bridge::attach_app(&bridge, cx.to_async());
         load_fonts(cx);
+        menus::init(cx);
         theme::apply(cx, state::scheme_for(saved.theme, cx.window_appearance()));
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
             }
+        })
+        .detach();
+        // Every quit ends here (last window closed, the app told to terminate, an update).
+        let on_quit = store.clone();
+        cx.on_app_quit(move |_| {
+            // Waited for here: the returned future only gets a fraction of a second.
+            if let Some(s) = &on_quit {
+                s.flush();
+            }
+            std::future::ready(())
         })
         .detach();
         let screen = cx.primary_display().map(|d| d.visible_bounds().size);
@@ -121,7 +137,7 @@ pub fn run() {
             ..Default::default()
         };
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-            cx.new(|cx| state::Assay::new(&args, saved, window, cx))
+            cx.new(|cx| state::Assay::new(&args, saved, store, window, cx))
         });
         match opened {
             Ok((window, view)) => {

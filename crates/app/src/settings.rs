@@ -55,6 +55,8 @@ pub struct Settings {
     pub depth: DepthPref,
     /// Look for a new version a few seconds after start (at most once a day).
     pub auto_update: bool,
+    /// Keep results and the list between runs.
+    pub remember: bool,
     /// Unix time (seconds) of the last successful update check; 0 = never.
     pub last_update_check: u64,
 }
@@ -66,17 +68,31 @@ impl Default for Settings {
             theme: ThemePref::default(),
             depth: DepthPref::default(),
             auto_update: true,
+            remember: true,
             last_update_check: 0,
         }
     }
 }
 
 /// `<config dir>/assay/settings.json`; the current directory when the OS gives no config dir.
-pub fn settings_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_default()
-        .join("assay")
-        .join("settings.json")
+/// `data_dir` (`--data-dir`) overrides the folder.
+pub fn settings_path(data_dir: Option<&Path>) -> PathBuf {
+    match data_dir {
+        Some(dir) => dir.join("settings.json"),
+        None => dirs::config_dir()
+            .unwrap_or_default()
+            .join("assay")
+            .join("settings.json"),
+    }
+}
+
+/// `<local data dir>/Assay/results.db`, or in `data_dir`. `None` when the OS names no folder:
+/// then nothing is remembered.
+pub fn results_path(data_dir: Option<&Path>) -> Option<PathBuf> {
+    match data_dir {
+        Some(dir) => Some(dir.join("results.db")),
+        None => dirs::data_local_dir().map(|d| d.join("Assay").join("results.db")),
+    }
 }
 
 impl Settings {
@@ -119,6 +135,7 @@ mod tests {
             theme: ThemePref::Light,
             depth: DepthPref::Deep,
             auto_update: false,
+            remember: false,
             last_update_check: 1_700_000_000,
         };
         s.save(&path).unwrap();

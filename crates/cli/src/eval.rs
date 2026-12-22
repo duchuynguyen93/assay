@@ -74,7 +74,7 @@ pub fn run(ref_dir: &Path, enc_dir: &Path, depth: Depth) -> ExitCode {
     while let Ok(ev) = rx.recv() {
         match ev {
             ScanEvent::Started(_) => {}
-            ScanEvent::Done(i, Ok(r)) => {
+            ScanEvent::Done(i, _, Ok(r)) => {
                 let (path, t) = &files[i];
                 let g = groups.entry(t.clone()).or_default();
                 match r.verdict {
@@ -85,7 +85,7 @@ pub fn run(ref_dir: &Path, enc_dir: &Path, depth: Depth) -> ExitCode {
                 g.scores
                     .push((r.grid.as_ref().map_or(0.0, |h| h.score), path.clone()));
             }
-            ScanEvent::Done(i, Err(e)) => failed.push((files[i].0.clone(), e)),
+            ScanEvent::Done(i, _, Err(e)) => failed.push((files[i].0.clone(), e)),
             ScanEvent::Finished { .. } => break,
         }
     }

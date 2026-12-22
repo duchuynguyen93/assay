@@ -45,10 +45,34 @@ pub fn progress_stopped(done: usize, total: usize) -> String {
     )
 }
 
-pub fn progress_done(total: usize) -> String {
-    tr!(
+pub fn progress_done(total: usize, remembered: usize) -> String {
+    let done = tr!(
         format!("Xong · {total} file"),
         format!("Done · {total} files")
+    );
+    if remembered == 0 {
+        return done;
+    }
+    let known = tr!(
+        format!("{remembered} đã nhớ"),
+        format!("{remembered} remembered")
+    );
+    format!("{done} ({known})")
+}
+
+/// A row's second line with a note in front of it.
+pub fn noted(note: &str, detail: &str) -> String {
+    format!("{note} · {detail}")
+}
+
+pub fn check_again(n: usize) -> String {
+    tr!(
+        format!("Kiểm lại {n} file"),
+        if n == 1 {
+            "Check 1 file again".to_owned()
+        } else {
+            format!("Check {n} files again")
+        }
     )
 }
 

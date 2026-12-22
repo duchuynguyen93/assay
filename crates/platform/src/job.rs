@@ -1,6 +1,6 @@
 //! One-click update as a background job (moved from duchuynguyen93/timbre update_install.rs, MIT).
 //! Two separate steps: [`UpdateJob::start_download`] fetches and verifies the package, then the UI
-//! asks the user, and only [`UpdateJob::install`] replaces the app (a restart loses the current list).
+//! asks the user, and only [`UpdateJob::install`] replaces the app (a restart stops whatever it is doing).
 //! Progress goes through atomics; the UI timer calls [`UpdateJob::poll`] and repaints.
 
 use std::path::PathBuf;

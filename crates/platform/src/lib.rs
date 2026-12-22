@@ -5,7 +5,8 @@
 //! 1. `update::check_latest(env!("CARGO_PKG_VERSION"))` on a background thread.
 //! 2. `Some(release)` with `installer: Some(..)`: show "Update", create an [`UpdateJob`] and call
 //!    `start_download(installer, InstallKind::detect())`; poll it from a timer.
-//! 3. At `UpdateState::Ready` ask the user (a restart loses the current list), then `install()`.
+//! 3. At `UpdateState::Ready` ask the user (a restart stops whatever is running; the list is lost
+//!    only if the app does not keep it), then `install()`.
 //! 4. At `UpdateState::Launched` save state and quit; a helper relaunches the new version.
 //! 5. `installer: None`: explain `release.manual` and open `release.url`.
 

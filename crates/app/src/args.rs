@@ -21,6 +21,9 @@ pub struct Args {
     pub lang: Option<Lang>,
     /// `--theme dark|light`
     pub theme: Option<ThemePref>,
+    /// `--data-dir <dir>`: keep `settings.json` and `results.db` there instead of the user's
+    /// folders (tests).
+    pub data_dir: Option<PathBuf>,
 }
 
 pub fn parse(args: impl Iterator<Item = String>) -> Args {
@@ -29,6 +32,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Args {
     while let Some(a) = it.next() {
         match a.as_str() {
             "--demo" => out.demo = true,
+            "--data-dir" => out.data_dir = it.next().map(|d| absolute(PathBuf::from(d))),
             "--select" => out.select = it.next().and_then(|n| n.parse().ok()),
             "--auto-select-cycle" => out.auto_cycle = it.next().and_then(|n| n.parse().ok()),
             "--demo-update" => {
@@ -80,6 +84,13 @@ mod tests {
         assert_eq!(a.lang, Some(Lang::Vi));
         assert_eq!(a.theme, Some(ThemePref::Light));
         assert_eq!(a.paths.len(), 2);
+    }
+
+    #[test]
+    fn data_dir_takes_its_value() {
+        let a = parse_str("--data-dir /nonexistent/d /nonexistent/a");
+        assert_eq!(a.data_dir, Some(PathBuf::from("/nonexistent/d")));
+        assert_eq!(a.paths, [PathBuf::from("/nonexistent/a")]);
     }
 
     #[test]

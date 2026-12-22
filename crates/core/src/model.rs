@@ -92,6 +92,10 @@ pub struct Report {
     pub spectrum: Vec<f32>,
 }
 
+/// Version of the detector. Raise it whenever thresholds or the algorithm change verdicts:
+/// results remembered from an older version are no longer used.
+pub const DETECTOR_VERSION: u32 = 1;
+
 /// How much audio to look at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Depth {

@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::*;
 
+use crate::model::Freshness;
 use crate::spec::{self, COLS, ROWS, SpecImage, SpecStatus};
 use crate::state::Assay;
 use crate::{demo, texts};
@@ -42,6 +43,10 @@ impl Assay {
             self.spec.status = SpecStatus::Idle;
             return;
         };
+        if entry.freshness == Freshness::Missing {
+            self.spec.status = SpecStatus::Missing;
+            return;
+        }
         let path = entry.path.clone();
         if let Some(img) = self.spec.cache.get(&path) {
             self.spec.status = SpecStatus::Ready(img);

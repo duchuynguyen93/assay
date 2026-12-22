@@ -4,6 +4,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::menus::{AddFiles, AddFolder, CheckForUpdates, CloseWindow, ExportCsv, Minimise};
 use crate::state::{Assay, DividerDrag};
 use crate::texts;
 use assay_ui::theme::{self, Role, StyledExt};
@@ -15,7 +16,7 @@ impl Render for Assay {
         } else {
             self.render_split(window, cx).into_any_element()
         };
-        div()
+        let root = div()
             .id("assay")
             .group("assay-root")
             .size_full()
@@ -44,8 +45,32 @@ impl Render for Assay {
             .children(self.render_banner(cx))
             .child(body)
             .child(drop_overlay())
-            .children(self.render_menu(cx))
+            .children(self.render_menu(cx));
+        menu_actions(root, cx)
     }
+}
+
+/// What the menu bar and its shortcuts do in this window.
+fn menu_actions(root: Stateful<Div>, cx: &mut Context<Assay>) -> Stateful<Div> {
+    root.on_action(cx.listener(|this, _: &AddFolder, window, cx| {
+        this.prompt_add(true, window, cx);
+    }))
+    .on_action(cx.listener(|this, _: &AddFiles, window, cx| {
+        this.prompt_add(false, window, cx);
+    }))
+    .on_action(cx.listener(|this, _: &ExportCsv, window, cx| {
+        if this.list.has_results() {
+            this.export_csv(window, cx);
+        }
+    }))
+    .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
+        // The menu panel shows how the check went.
+        this.up.menu_open = true;
+        this.check_for_update(true, window, cx);
+        cx.notify();
+    }))
+    .on_action(|_: &Minimise, window, _| window.minimize_window())
+    .on_action(|_: &CloseWindow, window, _| window.remove_window())
 }
 
 /// Highlight over the whole window while files are dragged over it (hidden otherwise).

@@ -61,7 +61,7 @@ impl Assay {
         } else if s.stopped {
             Some(texts::progress_stopped(s.done, s.total))
         } else if s.total > 0 {
-            Some(texts::progress_done(s.total))
+            Some(texts::progress_done(s.total, s.remembered))
         } else {
             None
         }
@@ -169,6 +169,17 @@ impl Assay {
                                 })),
                         )
                     })
+                    .when(!busy && self.list.changed() > 0, |d| {
+                        d.child(
+                            Button::new("check-again", texts::check_again(self.list.changed()))
+                                .icon("refresh-cw")
+                                .height(theme::H26)
+                                .tooltip(t.check_again_tip)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.check_again(window, cx);
+                                })),
+                        )
+                    })
                     .when(busy, |d| {
                         d.child(
                             Button::new("stop", t.stop)
@@ -198,6 +209,7 @@ impl Assay {
                     .selected(self.up.menu_open)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.up.menu_open = !this.up.menu_open;
+                        this.forget_confirm = false;
                         cx.notify();
                     })),
             )

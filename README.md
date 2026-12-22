@@ -52,6 +52,21 @@ recognised): [docs/accuracy.md](docs/accuracy.md).
 Reads FLAC, ALAC, WAV, AIFF, CAF, Monkey's Audio (APE), WavPack; also MP3, AAC and Ogg Vorbis for the
 spectrogram.
 
+Assay remembers scan results: the list is back when you open it again, and a folder you scanned
+before is only checked for new or changed files.
+
+## What Assay stores
+
+A SQLite database, `results.db`, in `%LOCALAPPDATA%\Assay` (Windows),
+`~/Library/Application Support/Assay` (macOS) or `~/.local/share/Assay` (Linux). It holds the paths of
+the files you checked, their size and modification time, the results, and the current list. No audio.
+Nothing leaves your computer.
+
+To delete it: "…" menu, **Forget all remembered results** (keeps the list), turn off **Remember scan
+results** (deletes both), or, while Assay is closed, remove `results.db` together with
+`results.db-wal` and `results.db-shm` (recent data lives in the `-wal` file). Uninstalling does not
+delete them.
+
 ## Command line
 
 ```

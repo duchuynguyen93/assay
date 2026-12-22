@@ -8,7 +8,7 @@ use std::thread;
 use assay_core::{Depth, Report};
 
 use crate::check::check_file;
-use crate::{MediaError, ScanEvent};
+use crate::{FileStamp, MediaError, ScanEvent};
 
 /// Check many files on a thread pool. Returns at once; `on_event` is called from worker threads.
 pub fn scan(
@@ -38,12 +38,13 @@ pub(crate) fn scan_with(
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(path) = files.get(i) else { break };
                     on_event(ScanEvent::Started(i));
+                    let stamp = FileStamp::of(path).ok();
                     // One bad file must never take the scan down.
                     let result =
                         catch_unwind(AssertUnwindSafe(|| check(path))).unwrap_or_else(|_| {
                             Err(MediaError::Damaged("decoder panicked on this file".into()))
                         });
-                    on_event(ScanEvent::Done(i, result.map(Box::new)));
+                    on_event(ScanEvent::Done(i, stamp, result.map(Box::new)));
                 }
             };
             // Callback panics must not skip `Finished` either.
@@ -122,7 +123,7 @@ mod tests {
                 .position(|e| matches!(e, ScanEvent::Started(j) if *j == i));
             let done = ev
                 .iter()
-                .position(|e| matches!(e, ScanEvent::Done(j, _) if *j == i));
+                .position(|e| matches!(e, ScanEvent::Done(j, ..) if *j == i));
             assert!(started.unwrap() < done.unwrap(), "file {i}");
         }
         assert_eq!(ev.len(), 2 * n + 1);
@@ -137,7 +138,7 @@ mod tests {
         let results: Vec<_> = ev
             .iter()
             .filter_map(|e| match e {
-                ScanEvent::Done(i, r) => Some((*i, r.clone())),
+                ScanEvent::Done(i, _, r) => Some((*i, r.clone())),
                 _ => None,
             })
             .collect();

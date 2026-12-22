@@ -101,6 +101,8 @@ pub enum SpecStatus {
     Idle,
     /// Selection changed; waiting out the debounce.
     Waiting,
+    /// The file is known not to be there; nothing is decoded.
+    Missing,
     Loading,
     Ready(Arc<SpecImage>),
     Failed(String),
@@ -133,6 +135,12 @@ impl Cache {
             out.push(self.items.remove(0).1);
         }
         out
+    }
+
+    /// Forget one file's image; the caller releases its texture.
+    pub fn remove(&mut self, path: &Path) -> Option<Arc<SpecImage>> {
+        let i = self.items.iter().position(|(p, _)| p == path)?;
+        Some(self.items.remove(i).1)
     }
 
     pub fn drain(&mut self) -> Vec<Arc<SpecImage>> {
