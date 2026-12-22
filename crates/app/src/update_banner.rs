@@ -381,6 +381,8 @@ impl Assay {
             div()
                 .absolute()
                 .inset_0()
+                // Keeps the press from also reaching the "..." button, which would open it again.
+                .occlude()
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {

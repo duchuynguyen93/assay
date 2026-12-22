@@ -182,6 +182,8 @@ impl Assay {
                     // A new check brings the banner back for a version put off earlier.
                     self.up.dismissed = None;
                     self.up.release = Some(rel);
+                    // The panel would cover the banner's "Update" button.
+                    self.up.menu_open = false;
                 }
             }
             Err(e) => {
