@@ -5,6 +5,8 @@ someone saved them as FLAC, ALAC or WAV. It also shows the spectrogram and the e
 
 Windows, macOS, Linux. Free, MIT. Nothing is uploaded, and your music files are only read.
 
+**[User guide](docs/USER_GUIDE.md)**
+
 ![Assay](docs/images/assay-dark.png)
 
 ## Download
