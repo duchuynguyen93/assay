@@ -393,6 +393,26 @@ impl List {
         }
     }
 
+    /// The row holds a deep result of the file as `stamp` describes it, so a quick result of the
+    /// same file must not replace it.
+    pub fn deep_outranks(&self, idx: usize, depth: Depth, stamp: Option<FileStamp>) -> bool {
+        depth == Depth::Quick
+            && self.entry(idx).is_some_and(|e| {
+                e.report().is_some()
+                    && e.checked.is_some_and(|c| c.depth == Depth::Deep)
+                    && stamp.is_some_and(|s| e.holds(s))
+            })
+    }
+
+    /// A worker picked the row up. A result that arrived while it was waiting stays visible.
+    pub fn start_scan(&mut self, idx: usize) {
+        if let Some(e) = self.entries.get_mut(idx)
+            && matches!(e.state, EntryState::Queued)
+        {
+            e.state = EntryState::Scanning;
+        }
+    }
+
     /// Store the result of a check.
     pub fn set_result(&mut self, idx: usize, report: Arc<Report>, checked: Option<Checked>) {
         if let Some(e) = self.entries.get_mut(idx) {
@@ -704,6 +724,37 @@ mod tests {
         );
         assert_eq!((m.kept, m.from_cache), (1, 1));
         assert_eq!(m.scan, [1]);
+    }
+
+    #[test]
+    fn quick_result_does_not_replace_a_deep_one_of_the_same_file() {
+        let mut l = List::default();
+        l.add(paths(1));
+        l.queue(0);
+        assert!(!l.deep_outranks(0, Depth::Quick, Some(stamp(10))));
+        // The deep check lands while the row still waits for its quick scan.
+        l.set_result(
+            0,
+            report(Verdict::Fake),
+            Some(Checked {
+                stamp: stamp(10),
+                detector: DETECTOR_VERSION,
+                depth: Depth::Deep,
+            }),
+        );
+        l.start_scan(0);
+        assert!(l.entry(0).unwrap().report().is_some(), "result stays");
+        assert!(l.deep_outranks(0, Depth::Quick, Some(stamp(10))));
+        assert!(!l.deep_outranks(0, Depth::Deep, Some(stamp(10))));
+        assert!(
+            !l.deep_outranks(0, Depth::Quick, Some(stamp(11))),
+            "file changed"
+        );
+        assert!(!l.deep_outranks(0, Depth::Quick, None));
+        l.queue(0);
+        assert!(!l.deep_outranks(0, Depth::Quick, Some(stamp(10))));
+        l.start_scan(0);
+        assert!(matches!(l.entry(0).unwrap().state, EntryState::Scanning));
     }
 
     #[test]

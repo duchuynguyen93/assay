@@ -82,6 +82,10 @@ impl Assay {
             for m in msgs {
                 changed |= self.scanner.apply(m, &mut self.list, depth);
             }
+            if let Some((name, e)) = self.scanner.deep_error.take() {
+                self.notice = Some(texts::deep_failed(&name, &texts::error_reason(&e)));
+                cx.notify();
+            }
             if changed {
                 self.list.rebuild();
                 match self.pending_select {

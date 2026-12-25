@@ -71,6 +71,8 @@ pub struct Scanner {
     pub remembered: usize,
     /// Files that changed, went or came back, for the app to drop what it drew from them.
     pub replaced: Vec<PathBuf>,
+    /// A deep check that failed (file name and why), for the app to show.
+    pub deep_error: Option<(String, MediaError)>,
 }
 
 impl Default for Scanner {
@@ -95,6 +97,7 @@ impl Default for Scanner {
             last_recheck: None,
             remembered: 0,
             replaced: Vec::new(),
+            deep_error: None,
         }
     }
 }
@@ -261,6 +264,10 @@ impl Scanner {
         let Some(path) = list.path(idx).map(PathBuf::from) else {
             return;
         };
+        // A quick scan that finishes after a deep check of the same file says less.
+        if list.deep_outranks(idx, depth, stamp) {
+            return;
+        }
         match result {
             Ok(report) => {
                 let report = Arc::new(report);
@@ -299,13 +306,19 @@ impl Scanner {
                 if epoch != self.epoch {
                     return false;
                 }
-                if let Ok(report) = res {
-                    self.finish(list, idx, stamp, Depth::Deep, Ok(report));
-                    list.mark_deep(idx);
-                    if let (Some(memory), Some(e)) = (&self.memory, list.entry(idx))
-                        && let (Some(checked), Some(report)) = (e.checked, e.report())
-                    {
-                        memory.put(e.path.clone(), checked, Arc::clone(report), true);
+                match res {
+                    Ok(report) => {
+                        self.finish(list, idx, stamp, Depth::Deep, Ok(report));
+                        list.mark_deep(idx);
+                        if let (Some(memory), Some(e)) = (&self.memory, list.entry(idx))
+                            && let (Some(checked), Some(report)) = (e.checked, e.report())
+                        {
+                            memory.put(e.path.clone(), checked, Arc::clone(report), true);
+                        }
+                    }
+                    // The row keeps the result it has; the failure is only told to the user.
+                    Err(e) => {
+                        self.deep_error = list.entry(idx).map(|row| (row.name.clone(), e));
                     }
                 }
                 true
@@ -347,7 +360,7 @@ impl Scanner {
         match ev {
             ScanEvent::Started(i) => {
                 if let Some(&idx) = run.map.get(i) {
-                    list.set_state(idx, EntryState::Scanning);
+                    list.start_scan(idx);
                 }
             }
             ScanEvent::Done(i, stamp, res) => {
@@ -483,6 +496,7 @@ impl Scanner {
         self.held.clear();
         self.remembered = 0;
         self.replaced.clear();
+        self.deep_error = None;
     }
 
     /// Check one file again with the deep scan.

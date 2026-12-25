@@ -88,6 +88,13 @@ pub fn spec_failed(err: &str) -> String {
     )
 }
 
+pub fn deep_failed(name: &str, err: &str) -> String {
+    tr!(
+        format!("Không kiểm tra kỹ được {name}: {err}"),
+        format!("Could not check {name} deeply: {err}")
+    )
+}
+
 pub fn export_ok(path: &str) -> String {
     tr!(format!("Đã xuất {path}"), format!("Exported {path}"))
 }
