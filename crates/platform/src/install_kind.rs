@@ -88,7 +88,16 @@ impl InstallKind {
             if !cfg!(target_arch = "x86_64") {
                 return Self::Manual(ManualReason::UnsupportedArch);
             }
-            classify_linux(std::env::var_os("APPIMAGE"), &RealFs)
+            // Canonical like `exe`, so that a symlinked temp folder still matches.
+            let appdir = std::env::var_os("APPDIR")
+                .map(PathBuf::from)
+                .map(|d| d.canonicalize().unwrap_or(d));
+            classify_linux(
+                &exe,
+                std::env::var_os("APPIMAGE"),
+                appdir.as_deref(),
+                &RealFs,
+            )
         }
     }
 
@@ -139,7 +148,23 @@ pub fn classify_mac(exe: &Path, fs: &dyn Fs) -> InstallKind {
     InstallKind::MacBundle(bundle.to_owned())
 }
 
-pub fn classify_linux(appimage_env: Option<OsString>, fs: &dyn Fs) -> InstallKind {
+/// `$APPIMAGE` is inherited by every child of any AppImage, so it only counts when this executable
+/// lives inside that image's mount (`$APPDIR`). Otherwise an update would overwrite another
+/// program's file.
+fn runs_from_appdir(exe: &Path, appdir: Option<&Path>) -> bool {
+    // An empty path is a prefix of every path.
+    appdir.is_some_and(|dir| !dir.as_os_str().is_empty() && exe.starts_with(dir))
+}
+
+pub fn classify_linux(
+    exe: &Path,
+    appimage_env: Option<OsString>,
+    appdir: Option<&Path>,
+    fs: &dyn Fs,
+) -> InstallKind {
+    if !runs_from_appdir(exe, appdir) {
+        return InstallKind::Manual(ManualReason::LinuxNotAppImage);
+    }
     let Some(path) = appimage_env.map(PathBuf::from).filter(|p| p.is_absolute()) else {
         return InstallKind::Manual(ManualReason::LinuxNotAppImage);
     };
@@ -245,11 +270,31 @@ mod tests {
         );
     }
 
+    #[test]
+    fn appimage_env_counts_only_from_its_own_mount() {
+        let mount = Path::new("/tmp/.mount_x");
+        let own = Path::new("/tmp/.mount_x/usr/bin/assay");
+        assert!(runs_from_appdir(own, Some(mount)));
+        // A .deb install started from another AppImage inherits that one's variables.
+        let installed = Path::new("/usr/bin/assay");
+        assert!(!runs_from_appdir(installed, Some(mount)));
+        assert!(!runs_from_appdir(installed, None));
+        assert!(!runs_from_appdir(installed, Some(Path::new(""))));
+    }
+
     // Unix paths ("/home/a") are not absolute on Windows.
     #[cfg(unix)]
     #[test]
     fn linux_rules() {
         let env = || Some(OsString::from("/home/a/Assay.AppImage"));
+        let mount = Path::new("/tmp/.mount_x");
+        let exe = Path::new("/tmp/.mount_x/usr/bin/assay");
+        let classify_linux = |env, fs: &Fake| super::classify_linux(exe, env, Some(mount), fs);
+        // Another AppImage's variables, inherited by an installed copy.
+        assert_eq!(
+            super::classify_linux(Path::new("/usr/bin/assay"), env(), Some(mount), &Fake::ok()),
+            InstallKind::Manual(ManualReason::LinuxNotAppImage)
+        );
         assert_eq!(
             classify_linux(env(), &Fake::ok()),
             InstallKind::LinuxAppImage("/home/a/Assay.AppImage".into())
