@@ -332,6 +332,8 @@ impl Assay {
         let Some(path) = self.list.path(idx).map(PathBuf::from) else {
             return;
         };
+        // The message of an earlier failed check would outlive a retry that succeeds.
+        self.notice = None;
         self.scanner.check_deep(idx, path);
         self.ensure_pump(window, cx);
         cx.notify();
